@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kafić Manager</title>
+<style>
+body{margin:0;background:#121212;color:#fff;font-family:Arial}
+header{background:#1e1e1e;padding:12px;text-align:center;font-size:22px;font-weight:bold;position:sticky;top:0}
+.stats{display:flex;gap:8px;padding:8px;flex-wrap:wrap}
+.card{background:#222;padding:10px;border-radius:10px;flex:1;min-width:120px}
+.tables{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px}
+.table{background:#2a2a2a;padding:12px;border-radius:10px;text-align:center;cursor:pointer}
+.active{background:#0b6}
+#app{padding:10px}
+input{width:100%;padding:10px;border-radius:8px;border:none;margin:8px 0}
+.cat h3{margin:10px 0}
+.drinks{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.btn{background:#333;color:#fff;border:none;border-radius:8px;padding:10px}
+.orderItem{display:flex;justify-content:space-between;background:#222;margin:4px 0;padding:8px;border-radius:8px}
+.actions button{width:100%;margin-top:6px;padding:12px;border:none;border-radius:8px}
+.green{background:green;color:#fff}
+.red{background:#b00020;color:#fff}
+</style>
+</head>
+<body>
+<header>Kafić Manager</header>
+
+<div class="stats">
+<div class="card">Promet: <span id="promet">0</span> KM</div>
+<div class="card">Računi: <span id="racuni">0</span></div>
+<div class="card">Prosjek: <span id="prosjek">0</span> KM</div>
+</div>
+
+<div class="tables" id="tables"></div>
+
+<div id="app" style="display:none">
+<h2 id="stolNaslov"></h2>
+<input id="search" placeholder="Pretraga pića..." oninput="renderMenu()">
+<div id="menu"></div>
+
+<h3>Račun</h3>
+<div id="racun"></div>
+<h2 id="ukupno">0 KM</h2>
+
+<div class="actions">
+<button onclick="undo()" class="btn">Poništi zadnju stavku</button>
+<button onclick="naplati()" class="green">PLAĆENO</button>
+<button onclick="obrisi()" class="red">OBRIŠI RAČUN</button>
+</div>
+</div>
+
+<script>
+const PIN="1234";
+const menu={
+"Kafe":[["Kafa",2.5],["Čaj",2.5],["Nescaffe",3],["Cappuccino",3],["Čokoladno mlijeko",3],["Topla čokolada",4]],
+"Sokovi":[["Coca Cola",3.5],["Orangina",3.5],["Cedevita",4],["Voda",3],["Gusti sokovi",2.5],["Ledeni čaj",3.5],["Red Bull",6],["Fast",3.5]],
+"Piva":[["Tuborg",3.5],["Heineken",4],["Carlsberg",4],["Pan",3],["Somersby",4],["Smirnoff Ice",6]],
+"Žestoka":[["Jeger",3.5],["Pelin",3],["Jack",5],["Smirnoff",3],["Tequila",3],["Belvedere",160]],
+"Vina":[["Bijelo vino 0.2",5],["Crno vino 0.2",5],["Bijelo vino boca",35],["Crno vino boca",35],["Krauthaker 0.7",40]]
+};
+
+let orders=JSON.parse(localStorage.getItem("orders")||"{}");
+let stats=JSON.parse(localStorage.getItem("stats")||'{"promet":0,"racuni":0}');
+let current=null;
+
+function save(){
+ localStorage.setItem("orders",JSON.stringify(orders));
+ localStorage.setItem("stats",JSON.stringify(stats));
+ drawTables(); drawStats();
+}
+
+function drawStats(){
+ document.getElementById("promet").textContent=stats.promet.toFixed(2);
+ document.getElementById("racuni").textContent=stats.racuni;
+ document.getElementById("prosjek").textContent=(stats.racuni?stats.promet/stats.racuni:0).toFixed(2);
+}
+
+function drawTables(){
+ let h="";
+ for(let i=1;i<=20;i++){
+  let t=orders[i]||[];
+  let sum=t.reduce((a,b)=>a+b.price*b.qty,0);
+  h+=`<div class="table ${sum>0?'active':''}" onclick="openTable(${i})">Stol ${i}<br>${sum.toFixed(2)} KM</div>`;
+ }
+ document.getElementById("tables").innerHTML=h;
+}
+
+function openTable(n){
+ current=n;
+ document.getElementById("app").style.display="block";
+ document.getElementById("stolNaslov").textContent="Stol "+n;
+ renderMenu(); renderOrder();
+}
+
+function renderMenu(){
+ let q=document.getElementById("search").value.toLowerCase();
+ let h="";
+ for(let c in menu){
+   let items=menu[c].filter(x=>x[0].toLowerCase().includes(q));
+   if(!items.length) continue;
+   h+=`<div class="cat"><h3>${c}</h3><div class="drinks">`;
+   items.forEach(i=>h+=`<button class="btn" onclick="add('${i[0]}',${i[1]})">${i[0]}<br>${i[1]} KM</button>`);
+   h+="</div></div>";
+ }
+ document.getElementById("menu").innerHTML=h;
+}
+
+function add(name,price){
+ if(!orders[current]) orders[current]=[];
+ let e=orders[current].find(x=>x.name===name);
+ if(e)e.qty++;
+ else orders[current].push({name,price,qty:1});
+ save(); renderOrder();
+}
+
+function renderOrder(){
+ let arr=orders[current]||[];
+ let h="",sum=0;
+ arr.forEach((x,i)=>{
+  sum+=x.price*x.qty;
+  h+=`<div class="orderItem">${x.qty}x ${x.name}<span>${(x.price*x.qty).toFixed(2)} KM <button onclick="del(${i})">❌</button></span></div>`;
+ });
+ document.getElementById("racun").innerHTML=h;
+ document.getElementById("ukupno").textContent=sum.toFixed(2)+" KM";
+}
+
+function del(i){orders[current].splice(i,1);save();renderOrder();}
+function undo(){
+ let a=orders[current]||[];
+ if(a.length)a.pop();
+ save();renderOrder();
+}
+
+function naplati(){
+ if(prompt("PIN")!==PIN)return;
+ let sum=(orders[current]||[]).reduce((a,b)=>a+b.price*b.qty,0);
+ stats.promet+=sum;
+ if(sum>0)stats.racuni++;
+ orders[current]=[];
+ save();renderOrder();
+}
+
+function obrisi(){
+ if(prompt("PIN")!==PIN)return;
+ orders[current]=[];
+ save();renderOrder();
+}
+
+drawTables(); drawStats();
+</script>
+</body>
+</html>
